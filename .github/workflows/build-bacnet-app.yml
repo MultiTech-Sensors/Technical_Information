@@ -13,9 +13,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Package version (e.g. 1.0.0)'
-        required: false
-        default: '1.0.0'
+        description: 'Package version to release (e.g. 1.2.1)'
+        required: true
 
 permissions:
   contents: write
@@ -38,8 +37,11 @@ jobs:
           chmod +x bacnet-app/package.sh
           if [[ -n "${{ github.event.inputs.version }}" ]]; then
             bacnet-app/package.sh "${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            bacnet-app/package.sh "${GITHUB_REF_NAME#v}"
           else
-            bacnet-app/package.sh
+            # A push to main is a test build: VERSION plus the commit, never released.
+            bacnet-app/package.sh "$(tr -d '[:space:]' < bacnet-app/VERSION)-dev.${GITHUB_SHA::7}"
           fi
           TGZ=$(ls bacnet-app/dist/sensor-decoders_*.tgz)
           VERSION=$(basename "$TGZ" .tgz | sed 's/^sensor-decoders_//')
@@ -47,7 +49,17 @@ jobs:
           echo "tgz=${TGZ}" >> "$GITHUB_OUTPUT"
           echo "Built version: ${VERSION}"
 
+      - name: Upload test build
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event_name != 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sensor-decoders_${{ steps.build.outputs.version }}
+          path: bacnet-app/dist/*.tgz
+
+      # Releases come only from a v* tag or a run given its version. Releasing on every push named each
+      # release after the last one's tag (v1.0.0-4-g9c8fe88-1-gc8bc546-...), which sorts below v1.1.0.
       - name: Create GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

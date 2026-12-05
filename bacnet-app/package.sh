@@ -39,14 +39,16 @@ case "${1:-}" in
         ;;
 esac
 
+# Only plain release tags (v1.2.0) count. The tags earlier pushes made from git describe
+# (v1.0.0-4-g9c8fe88...) are skipped, or each build would extend the last one's version.
 git_version() {
     local tag
-    tag=$(git -C "${REPO_DIR}" describe --tags --exact-match 2>/dev/null) && {
+    tag=$(git -C "${REPO_DIR}" describe --tags --exact-match --match 'v[0-9]*' --exclude 'v*-*' 2>/dev/null) && {
         echo "${tag#v}"
         return
     }
     local desc
-    desc=$(git -C "${REPO_DIR}" describe --tags --long 2>/dev/null) && {
+    desc=$(git -C "${REPO_DIR}" describe --tags --long --match 'v[0-9]*' --exclude 'v*-*' 2>/dev/null) && {
         echo "${desc#v}"
         return
     }
